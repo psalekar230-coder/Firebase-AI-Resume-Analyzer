@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI Resume Analyzer — Single File</title>
+  <style>
+    :root{
+      --bg:#f6f9fc; --card:#fff; --accent:#2b6ef6; --muted:#6b7280;
+    }
+    *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+    body{margin:0;background:var(--bg);color:#0f1724;line-height:1.45}
+    .topbar{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:linear-gradient(90deg,#fff,#f8fbff);border-bottom:1px solid #e6eefb;position:sticky;top:0;z-index:20}
+    .brand{font-weight:700;color:var(--accent)}
+    .menu a{margin-left:12px;color:#0f1724;text-decoration:none}
+    .menu a.cta{background:var(--accent);color:#fff;padding:8px 12px;border-radius:6px}
+    .menu a.cta.alt{background:transparent;border:1px solid var(--accent);color:var(--accent);padding:6px 10px}
+    .container{max-width:1100px;margin:24px auto;padding:0 16px}
+    .hero{display:grid;grid-template-columns:1fr 420px;gap:18px;align-items:start}
+    .hero-left h1{font-size:26px;margin:0 0 10px}
+    .card{background:var(--card);padding:16px;border-radius:10px;box-shadow:0 6px 20px rgba(20,40,80,0.04);border:1px solid #eef4ff}
+    .btn{display:inline-block;background:var(--accent);color:#fff;padding:10px 14px;border-radius:8px;border:none;cursor:pointer}
+    .btn.small{padding:6px 8px;font-size:13px}
+    .row{display:flex;gap:12px}
+    textarea, input, select {width:100%;padding:10px;border:1px solid #e6eefb;border-radius:8px;background:#ffffff}
+    .form-card{max-width:700px;margin:20px auto;padding:16px}
+    .actions{display:flex;gap:12px;align-items:center;margin-top:12px}
+    .msg{margin-top:10px;color:var(--muted)}
+    .report-row{display:flex;justify-content:space-between;align-items:center;padding:10px;border-bottom:1px dashed #f1f5f9}
+    .muted{color:var(--muted);font-size:13px}
+    .report-header{display:flex;justify-content:space-between;align-items:center}
+    .report-score{margin:12px 0;font-size:18px}
+    .report-section{margin-top:12px}
+    .resume-pre{background:#fafafa;padding:12px;border-radius:6px;max-height:320px;overflow:auto}
+    footer.footer{max-width:1100px;margin:28px auto;color:var(--muted);display:flex;justify-content:space-between;padding:0 16px}
+    nav.menu a{cursor:pointer}
+    .hidden{display:none}
+    .small-muted{font-size:12px;color:var(--muted)}
+    @media (max-width:900px){
+      .hero{grid-template-columns:1fr}
+      .row{flex-direction:column}
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">AI Resume Analyzer</div>
+    <nav class="menu" id="navMenu">
+      <!-- Links are handled by router -->
+      <a data-link="#/" class="navlink">Home</a>
+      <a data-link="#/about" class="navlink">About</a>
+      <a data-link="#/profile" class="navlink">Developer Vitals</a>
+      <a data-link="#/login" class="navlink cta">Login</a>
+      <a data-link="#/register" class="navlink cta alt">Register</a>
+    </nav>
+  </header>
+
+  <main class="container" id="app">
+    <!-- Content injected by router -->
+  </main>
+
+  <footer class="footer">
+    <div>Built with HTML, CSS, JS, Firebase Realtime DB</div>
+    <div class="small-muted">Developer: Your Name — extend with LLMs for richer suggestions</div>
+  </footer>
+
+  <!-- Firebase compat libraries (required). Keep these script tags in this file as is. -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+  <script>
+  /*******************************
+   * Firebase init - replace config below with your Firebase project values
+   *******************************/
+  // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyAdWk1XOc0JU6BWA_spjmBk5XSrOSpoM20",
+  authDomain: "ai-resume-analyzer-347b6.firebaseapp.com",
+  databaseURL: "https://ai-resume-analyzer-347b6-default-rtdb.firebaseio.com",
+  projectId: "ai-resume-analyzer-347b6",
+  storageBucket: "ai-resume-analyzer-347b6.firebasestorage.app",
+  messagingSenderId: "76682084906",
+  appId: "1:76682084906:web:7ad6a316d28cd01c523953",
+  measurementId: "G-BZN6L0YJDK"
+};
+  if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+
+  /*******************************
+   * Simple hash router & templates
+   *******************************/
+  const app = document.getElementById('app');
+  const navMenu = document.getElementById('navMenu');
+
+  function navUpdateForAuth(user) {
+    // adjust menu links based on auth state
+    navMenu.innerHTML = user ? `
+      <a data-link="#/" class="navlink">Home</a>
+      <a data-link="#/about" class="navlink">About</a>
+      <a data-link="#/dashboard" class="navlink">Dashboard</a>
+      <a data-link="#/profile" class="navlink">Profile</a>
+      <a id="signOut" class="navlink cta">Sign out</a>
+    ` : `
+      <a data-link="#/" class="navlink">Home</a>
+      <a data-link="#/about" class="navlink">About</a>
+      <a data-link="#/profile" class="navlink">Developer Vitals</a>
+      <a data-link="#/login" class="navlink cta">Login</a>
+      <a data-link="#/register" class="navlink cta alt">Register</a>
+    `;
+  }
+
+  function homeTemplate() {
+    return `
+      <div class="hero">
+        <div class="hero-left">
+          <h1>Analyze & improve resumes with heuristic AI</h1>
+          <p>Paste or upload plain-text resumes, get instant analysis and suggestions. Save reports to your Firebase account.</p>
+          <div class="actions">
+            <a data-link="#/register" class="btn">Get started — it's free</a>
+            <a data-link="#/about" class="small-muted" style="margin-left:12px">How it works</a>
+          </div>
+        </div>
+        <div class="hero-right card">
+          <h3>Quick demo</h3>
+          <p><strong>Try a quick analysis without registering:</strong></p>
+          <textarea id="quickText" placeholder="Paste a short resume or summary here..." rows="8"></textarea>
+          <div style="margin-top:8px">
+            <button id="quickAnalyze" class="btn small">Analyze (demo)</button>
+          </div>
+          <div id="quickResult" style="margin-top:10px"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function registerTemplate() {
+    return `
+      <div class="form-card card">
+        <h2>Create account</h2>
+        <form id="registerForm">
+          <label>Full name
+            <input id="name" required />
+          </label>
+          <label>Email
+            <input id="email" type="email" required />
+          </label>
+          <label>Password
+            <input id="password" type="password" required minlength="6" />
+          </label>
+          <label>Role
+            <select id="role">
+              <option>Job Seeker</option>
+              <option>Recruiter</option>
+              <option>Developer</option>
+            </select>
+          </label>
+          <label>Years of Experience
+            <input id="experience" type="number" min="0" max="50" value="0" />
+          </label>
+          <div class="actions">
+            <button type="submit" class="btn">Create Account</button>
+            <a data-link="#/login" class="small-muted" style="margin-left:10px">Already have an account?</a>
+          </div>
+          <div id="regMessage" class="msg"></div>
+        </form>
+      </div>
+    `;
+  }
+
+  function loginTemplate() {
+    return `
+      <div class="form-card card">
+        <h2>Sign in</h2>
+        <form id="loginForm">
+          <label>Email
+            <input id="email" type="email" required />
+          </label>
+          <label>Password
+            <input id="password" type="password" required />
+          </label>
+          <div class="actions">
+            <button type="submit" class="btn">Login</button>
+            <a data-link="#/register" class="small-muted" style="margin-left:10px">Create an account</a>
+          </div>
+          <div id="loginMessage" class="msg"></div>
+        </form>
+      </div>
+    `;
+  }
+
+  function dashboardTemplate() {
+    return `
+      <section class="card">
+        <h2>New analysis</h2>
+        <p>Paste resume text or upload a .txt file. (Demo supports copy/paste or plain-text upload.)</p>
+        <div class="row">
+          <textarea id="resumeText" placeholder="Paste resume text..." rows="10"></textarea>
+          <div style="min-width:260px">
+            <input type="file" id="resumeFile" accept=".txt" />
+            <label style="display:block;margin-top:8px">Optional: Job description (for job-fit)</label>
+            <textarea id="jobDesc" placeholder="Paste job description to test job-fit..." rows="4"></textarea>
+            <div style="margin-top:8px">
+              <button id="analyzeBtn" class="btn">Analyze & Save</button>
+            </div>
+            <div id="status" class="msg"></div>
+          </div>
+        </div>
+      </section>
+      <section class="card" style="margin-top:14px">
+        <h3>Your saved reports</h3>
+        <div id="reportsList" class="msg">Loading saved reports...</div>
+      </section>
+    `;
+  }
+
+  function reportTemplate() {
+    return `
+      <section class="card">
+        <h2>Report</h2>
+        <div id="reportContent" class="msg">Loading...</div>
+      </section>
+    `;
+  }
+
+  function profileTemplate() {
+    return `
+      <section class="card">
+        <h2>Your profile</h2>
+        <div id="profileContent" class="msg">Loading...</div>
+      </section>
+      <section class="card" style="margin-top:12px">
+        <h3>Developer vitals</h3>
+        <ul>
+          <li>Author: Your Name</li>
+          <li>Stack: HTML, CSS, Vanilla JS (ES6+), Firebase Realtime Database, Firebase Auth</li>
+          <li>Features: Registration/Login, resume analysis heuristics, save & view reports, basic job-fit</li>
+          <li>Next steps: Add LLM rewrite suggestions, PDF/DOCX parsing, semantic job-fit via embeddings</li>
+        </ul>
+      </section>
+    `;
+  }
+
+  function aboutTemplate() {
+    return `
+      <section class="card">
+        <h2>About this demo</h2>
+        <p>This single-file demo performs client-side heuristic resume analysis and stores reports in Firebase Realtime Database.</p>
+        <h3>How analysis works</h3>
+        <ol>
+          <li>Extract text (paste or .txt upload).</li>
+          <li>Keyword matching for technical & soft skills.</li>
+          <li>Detect sections (Education, Experience, Projects, Skills).</li>
+          <li>Compute basic readability & structure metrics and produce suggestions.</li>
+        </ol>
+      </section>
+    `;
+  }
+
+  /*******************************
+   * Resume analyzer (heuristic)
+   *******************************/
+  function analyzeResume(text = '', jobDesc = '') {
+    const clean = (s='') => s.replace(/\s+/g,' ').trim();
+    text = clean(text);
+    jobDesc = clean(jobDesc);
+    const lower = text.toLowerCase();
+    const words = text.split(/\s+/).filter(Boolean);
+    const wordCount = words.length;
+    const sentences = text.split(/[.!?]+/).filter(Boolean).length || 1;
+    const avgWordsPerSentence = Math.round(wordCount / sentences);
+
+    const skills = ['javascript','react','node','python','sql','aws','docker','kubernetes','machine learning','ml','nlp','tensorflow','pytorch','data analysis','git','html','css','typescript','java','c++','c#','rest','graphql'];
+    const foundSkills = skills.filter(s => lower.includes(s));
+    const uniqueFound = Array.from(new Set(foundSkills));
+
+    const sections = ['education','experience','projects','skills','certification','summary','objective','contact'];
+    const presentSections = sections.filter(s => lower.includes(s));
+
+    let jobFitScore = 0;
+    if (jobDesc) {
+      const jLower = jobDesc.toLowerCase();
+      const jdKeywords = skills.filter(s => jLower.includes(s));
+      const overlap = jdKeywords.filter(k => lower.includes(k));
+      jobFitScore = Math.min(100, Math.round((overlap.length / Math.max(1, jdKeywords.length)) * 100));
+    }
+
+    const skillScore = Math.min(50, uniqueFound.length * 6 + Math.floor(uniqueFound.length));
+    const structureScore = Math.min(30, presentSections.length * 6 + (text.length > 400 ? 6 : 0));
+    const readabilityScore = Math.max(0, Math.min(20, 20 - Math.abs(avgWordsPerSentence - 15)));
+
+    let baseScore = skillScore + structureScore + readabilityScore;
+    if (jobDesc) baseScore = Math.round((baseScore * 0.8) + (jobFitScore * 0.2));
+    const score = Math.max(0, Math.min(100, Math.round(baseScore)));
+
+    const suggestions = [];
+    if (!lower.includes('education')) suggestions.push('Add an Education section with degree, institution, and graduation year.');
+    if (!lower.includes('experience')) suggestions.push('Add an Experience section listing company, role, duration, and measurable accomplishments.');
+    if (!lower.includes('projects')) suggestions.push('Add a Projects section linking to examples or short outcome-focused descriptions.');
+    if (uniqueFound.length < 3) suggestions.push('Add more relevant technical skills and tools (frameworks, cloud platforms, languages).');
+    if (avgWordsPerSentence > 22) suggestions.push('Shorten long sentences. Aim for ~12–18 words per sentence for readability.');
+    if (wordCount < 200) suggestions.push('Consider expanding the resume with more project details and measurable outcomes.');
+    if (jobDesc && jobFitScore < 50) suggestions.push('Tailor your resume to the job by including keywords and responsibilities from the job description.');
+
+    const summary = `${uniqueFound.length} skills found, ${presentSections.length} sections detected, ${wordCount} words.`;
+
+    return {
+      summary,
+      score,
+      skillsFound: uniqueFound,
+      sectionsDetected: presentSections,
+      wordCount,
+      avgWordsPerSentence,
+      jobFitScore,
+      suggestions,
+      details: { skillScore, structureScore, readabilityScore }
+    };
+  }
+
+  function renderReportSummary(report) {
+    if (!report) return '<div class="muted">No analysis available.</div>';
+    return `
+      <div>
+        <div><strong>Score: ${report.score}/100</strong></div>
+        <div class="muted">${report.summary}</div>
+        <div><strong>Skills:</strong> ${report.skillsFound.length ? report.skillsFound.join(', ') : '<span class="muted">None found</span>'}</div>
+        <div><strong>Top suggestions:</strong>
+          <ul>${report.suggestions.slice(0,4).map(x => `<li>${x}</li>`).join('')}</ul>
+        </div>
+      </div>
+    `;
+  }
+
+  /*******************************
+   * Helpers: escape, getHashParams
+   *******************************/
+  function escapeHtml(s = '') {
+    return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function getHash() { return location.hash.slice(1) || '/'; }
+  function parseHashQuery(hash) {
+    const [path, query] = hash.split('?');
+    const params = {};
+    if (!query) return { path, params };
+    new URLSearchParams(query).forEach((v,k)=> params[k]=v);
+    return { path, params };
+  }
+
+  /*******************************
+   * Router: render pages and wire events
+   *******************************/
+  async function router() {
+    const { path, params } = parseHashQuery(getHash());
+    const user = firebase.auth().currentUser;
+    // update nav
+    navUpdateForAuth(user);
+
+    if (path === '/' ) {
+      app.innerHTML = homeTemplate();
+      document.getElementById('quickAnalyze').addEventListener('click', () => {
+        const text = document.getElementById('quickText').value.trim();
+        const r = analyzeResume(text, '');
+        document.getElementById('quickResult').innerHTML = renderReportSummary(r);
+      });
+    } else if (path === '/register') {
+      app.innerHTML = registerTemplate();
+      const form = document.getElementById('registerForm');
+      const msg = document.getElementById('regMessage');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault(); msg.textContent = '';
+        const name = document.getElementById('name').value.trim();
+        const email = document.getElementById('email').value.trim();
+        const password = document.getElementById('password').value;
+        const role = document.getElementById('role').value;
+        const experience = Number(document.getElementById('experience').value || 0);
+        try {
+          const userCred = await firebase.auth().createUserWithEmailAndPassword(email, password);
+          const uid = userCred.user.uid;
+          await firebase.database().ref('users/' + uid).set({ name, email, role, experience, createdAt: Date.now() });
+          msg.textContent = 'Account created. Redirecting...';
+          setTimeout(()=> location.hash = '#/dashboard', 800);
+        } catch (err) { msg.textContent = 'Error: ' + err.message; }
+      });
+    } else if (path === '/login') {
+      app.innerHTML = loginTemplate();
+      const form = document.getElementById('loginForm');
+      const msg = document.getElementById('loginMessage');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault(); msg.textContent = '';
+        const email = document.getElementById('email').value.trim();
+        const password = document.getElementById('password').value;
+        try {
+          await firebase.auth().signInWithEmailAndPassword(email, password);
+          location.hash = '#/dashboard';
+        } catch (err) { msg.textContent = 'Login failed: ' + err.message; }
+      });
+    } else if (path === '/dashboard') {
+      if (!user) return location.hash = '#/login';
+      app.innerHTML = dashboardTemplate();
+      // wire file input
+      document.getElementById('resumeFile').addEventListener('change', (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        if (f.type && !f.type.includes('text')) {
+          document.getElementById('status').textContent = 'Only plain text (.txt) supported for uploads in this demo.';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => { document.getElementById('resumeText').value = reader.result; };
+        reader.readAsText(f);
+      });
+      document.getElementById('analyzeBtn').addEventListener('click', async () => {
+        const text = document.getElementById('resumeText').value.trim();
+        const jobDesc = document.getElementById('jobDesc').value.trim();
+        const status = document.getElementById('status'); status.textContent = '';
+        if (!text) { status.textContent = 'Please paste or upload resume text first.'; return; }
+        const report = analyzeResume(text, jobDesc);
+        const uid = user.uid;
+        const ref = firebase.database().ref('reports/' + uid);
+        const newRef = ref.push();
+        await newRef.set({
+          createdAt: Date.now(),
+          resumeText: text,
+          jobDesc: jobDesc,
+          summary: report.summary,
+          score: report.score,
+          details: report
+        });
+        status.textContent = 'Report saved.';
+        loadReports(); // refresh list
+      });
+      // load reports list
+      async function loadReports() {
+        const list = document.getElementById('reportsList');
+        list.innerHTML = 'Loading...';
+        const uid = user.uid;
+        const snapshot = await firebase.database().ref('reports/' + uid).orderByChild('createdAt').limitToLast(50).once('value');
+        const data = snapshot.val();
+        if (!data) { list.innerHTML = '<div class="muted">No reports yet.</div>'; return; }
+        const entries = Object.entries(data).sort((a,b)=> b[1].createdAt - a[1].createdAt);
+        list.innerHTML = entries.map(([id, r]) => {
+          const date = new Date(r.createdAt).toLocaleString();
+          return `<div class="report-row">
+            <div><strong>${escapeHtml(r.summary || 'Resume report')}</strong><div class="muted">${date}</div></div>
+            <div class="report-actions">
+              <a data-link="#/report?id=${id}" class="btn small">View</a>
+            </div>
+          </div>`;
+        }).join('');
+        // rewire navlinks inside reports list
+        document.querySelectorAll('[data-link]').forEach(a => {
+          a.addEventListener('click', (ev) => { ev.preventDefault(); const l = a.getAttribute('data-link'); location.hash = l.slice(1); });
+        });
+      }
+      loadReports();
+    } else if (path === '/report') {
+      if (!user) return location.hash = '#/login';
+      app.innerHTML = reportTemplate();
+      const id = params.id || '';
+      if (!id) {
+        document.getElementById('reportContent').innerHTML = '<div class="msg">No report id provided.</div>';
+        return;
+      }
+      const uid = user.uid;
+      const snap = await firebase.database().ref('reports/' + uid + '/' + id).once('value');
+      const r = snap.val();
+      if (!r) { document.getElementById('reportContent').innerHTML = '<div class="msg">Report not found.</div>'; return; }
+      const html = `
+        <div class="report-header">
+          <div>
+            <h3>${escapeHtml(r.summary || 'Resume Report')}</h3>
+            <div class="muted">${new Date(r.createdAt).toLocaleString()}</div>
+          </div>
+        </div>
+        <div class="report-score">Overall score: <strong>${r.score}/100</strong></div>
+        <div class="report-section">
+          <h4>Highlights</h4>
+          ${renderReportSummary(r.details)}
+        </div>
+        <div class="report-section">
+          <h4>Suggestions</h4>
+          <ul>${r.details.suggestions.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ul>
+        </div>
+        <div class="report-section">
+          <h4>Resume text</h4>
+          <pre class="resume-pre">${escapeHtml(r.resumeText).slice(0,20000)}</pre>
+        </div>
+      `;
+      document.getElementById('reportContent').innerHTML = html;
+    } else if (path === '/profile') {
+      if (!user) {
+        // still show developer vitals and public message
+        app.innerHTML = profileTemplate();
+        document.getElementById('profileContent').innerHTML = '<div class="muted">Sign in to see and edit your profile.</div>';
+        return;
+      }
+      app.innerHTML = profileTemplate();
+      const uid = user.uid;
+      const snap = await firebase.database().ref('users/' + uid).once('value');
+      const p = snap.val() || {};
+      document.getElementById('profileContent').innerHTML = `
+        <div><strong>${escapeHtml(p.name || user.email)}</strong> (${escapeHtml(p.email || user.email)})</div>
+        <div>Role: ${escapeHtml(p.role || '—')}</div>
+        <div>Experience: ${escapeHtml(String(p.experience || '0'))} years</div>
+        <div>Member since: ${p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '—'}</div>
+      `;
+    } else if (path === '/about') {
+      app.innerHTML = aboutTemplate();
+    } else {
+      app.innerHTML = `<div class="card"><h3>404 — Not found</h3><p>The page <code>${escapeHtml(path)}</code> does not exist.</p></div>`;
+    }
+
+    // common wiring: nav links and signOut
+    document.querySelectorAll('[data-link]').forEach(a => {
+      a.addEventListener('click', (ev) => { ev.preventDefault(); const l = a.getAttribute('data-link'); location.hash = l.slice(1); });
+    });
+    const signOutBtn = document.getElementById('signOut');
+    if (signOutBtn) signOutBtn.addEventListener('click', async () => { await firebase.auth().signOut(); location.hash = '#/'; });
+
+    // attach global nav sign-in state for immediate updates
+    // small optimization: add click handlers for internal .btn small links generated dynamically
+    document.querySelectorAll('.btn').forEach(b => {
+      if (b.getAttribute('data-link')) {
+        b.addEventListener('click', (ev) => { ev.preventDefault(); location.hash = b.getAttribute('data-link').slice(1); });
+      }
+    });
+  }
+
+  // react to hash change
+  window.addEventListener('hashchange', router);
+
+  // observe auth and initialize router after auth check
+  firebase.auth().onAuthStateChanged((user) => {
+    navUpdateForAuth(user);
+    // if current route requires auth but user is missing, router will redirect
+    setTimeout(router, 50);
+  });
+
+  // initial navigation
+  if (!location.hash) location.hash = '#/';
+  router();
+  </script>
+</body>
+</html>
